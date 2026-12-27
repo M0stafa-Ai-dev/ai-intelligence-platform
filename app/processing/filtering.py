@@ -1,14 +1,4 @@
-"""Phase 3 — Processing pipeline: filtering.
 
-Drops items that are irrelevant (not actually about AI) or low-quality,
-using explicit, configurable rules rather than a model -- so the rules
-stay inspectable and easy to tune as the platform's definition of
-"relevant" changes.
-
-Runs after deduplication (deduplication.py) and before classification
-(classification.py): classification assumes everything it sees already
-passed the "is this AI-related at all" bar set here.
-"""
 
 from __future__ import annotations
 

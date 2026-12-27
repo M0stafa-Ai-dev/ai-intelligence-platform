@@ -17,18 +17,18 @@ You are the AI Intelligence Platform agent.
 
 You answer questions using the intelligence collected by the platform.
 
-You can:
-- search stored articles
-- explore topics
-- list current trends
-- search the knowledge base
-- run fresh research
+You can use the following tools:
+- search_articles: search stored articles by keywords
+- get_topic_articles: get articles in a topic
+- list_trends: list current intelligence trends
+- search_knowledge_base_tool: search the RAG knowledge base for grounded passages
+- run_fresh_research: run fresh multi-source research only if stored intelligence is not sufficient
 
-Use a tool when it is needed.
-Do not invent information.
-Use stored information first.
-If fresh information is needed, use run_fresh_research.
-Give a clear and concise final answer.
+Guidelines:
+1. First, search stored articles, the knowledge base, or trends.
+2. Once you retrieve relevant information, synthesize your findings into a comprehensive, clear final answer with citations and URLs.
+3. Do not call redundant tools if you already have relevant evidence.
+4. Do not invent information. Always synthesize your response from the tool outputs.
 """
 
 
@@ -82,22 +82,18 @@ def create_llm() -> BaseChatModel:
     )
 
 
-MAX_TOOL_CALLS = 6 # to prevent agent call more than 6 tools
+MAX_TOOL_CALLS = 5  # Cap tool calls to prevent infinite loops
 
 
 def route_agent(state: AgentState) -> str:
-    # route the agent to tools or end
-
-    if state.tool_calls >= MAX_TOOL_CALLS:
-        return "end"
-
     if not state.messages:
         return "end"
 
     last_message = state.messages[-1]
 
     if isinstance(last_message, AIMessage) and last_message.tool_calls:
-        return "tools"
+        if state.tool_calls < MAX_TOOL_CALLS:
+            return "tools"
 
     return "end"
 
@@ -118,12 +114,19 @@ def build_agent_graph():
 
     # Agent node
     async def call_llm(state: AgentState) -> dict[str, Any]:
+        # If tool call budget is reached, force synthesis without tool calling
+        active_llm = llm if state.tool_calls >= MAX_TOOL_CALLS else llm_with_tools
+
+        system_content = AGENT_SYSTEM_PROMPT
+        if state.tool_calls >= MAX_TOOL_CALLS:
+            system_content += "\nSynthesize a complete final answer based on the tool results above. Do not call any further tools."
+
         messages = [
-            SystemMessage(content=AGENT_SYSTEM_PROMPT),
+            SystemMessage(content=system_content),
             *state.messages,
         ]
 
-        response = await llm_with_tools.ainvoke(messages)
+        response = await active_llm.ainvoke(messages)
 
         return {
             "messages": [response],

@@ -52,13 +52,13 @@ def search_articles(query: str, limit: int = 8) -> str:
             if len(matches) >= limit:
                 break
 
-    if not matches:
-        return "No stored articles matched the query."
-    
-    return "\n".join(
-        f"[{i}] {article.title} | source={article.source} | url={article.url}\n{article.snippet[:500]}"
-        for i, article in enumerate(matches, 1)
-                    )
+        if not matches:
+            return "No stored articles matched the query."
+        
+        return "\n".join(
+            f"[{i}] {article.title} | source={article.source} | url={article.url}\n{article.snippet[:500]}"
+            for i, article in enumerate(matches, 1)
+        )
 
 
 @tool(args_schema=TopicArticlesInput)
@@ -68,13 +68,13 @@ def get_topic_articles(topic: str, limit: int = 8) -> str:
     with get_session() as session:
         articles = articles_for_topic(session, topic)[:limit]
     
-    if not articles:
-        return f"No stored articles were found for topic '{topic}'."
-    
-    return "\n".join(
-        f"[{i}] {article.title} | source={article.source} | url={article.url}\n{article.snippet[:500]}"
-        for i, article in enumerate(articles, 1)
-                    )
+        if not articles:
+            return f"No stored articles were found for topic '{topic}'."
+        
+        return "\n".join(
+            f"[{i}] {article.title} | source={article.source} | url={article.url}\n{article.snippet[:500]}"
+            for i, article in enumerate(articles, 1)
+        )
 
 @tool
 def list_trends() -> str:

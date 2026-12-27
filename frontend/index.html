@@ -348,9 +348,12 @@
               <span class="view-header-tag">Live Feed</span>
               <div class="view-header-text"><strong>Multi-Source Intelligence Core:</strong> Tracking technology velocity across 5 channels.</div>
             </div>
-            <div class="quick-action-item">
-              <span class="quick-action-dot"></span>
-              <span style="font-size: 12px; font-weight: 600; color: var(--success);">Pipeline Active</span>
+            <div class="view-header-right" style="display: flex; align-items: center; gap: 14px;">
+              <button id="btn-executive-brief" class="btn btn-primary pulse-glow" type="button"><span class="icon">⚡</span> 60s Executive Brief</button>
+              <div class="quick-action-item">
+                <span class="quick-action-dot"></span>
+                <span style="font-size: 12px; font-weight: 600; color: var(--success);">Pipeline Active</span>
+              </div>
             </div>
           </div>
 
@@ -483,13 +486,16 @@
                 </h2>
                 <span class="panel-desc">Normalized, categorized, and deduplicated articles ordered by computed relevance</span>
               </div>
-              <button class="btn ghost small" id="intelRefresh">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="23 4 23 10 17 10"></polyline>
-                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-                </svg>
-                Refresh Feed
-              </button>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <button id="btn-executive-brief-feed" class="btn btn-primary pulse-glow small" type="button"><span class="icon">⚡</span> 60s Brief</button>
+                <button class="btn ghost small" id="intelRefresh">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                  </svg>
+                  Refresh Feed
+                </button>
+              </div>
             </div>
             <div id="articles" class="grid-cards"></div>
           </div>
@@ -596,7 +602,91 @@
       </main>
     </div>
   </div>
+  <!-- ===================== Modal: 60s Executive AI Brief ===================== -->
+  <div id="modal-executive-brief" class="brief-modal-overlay" hidden style="display: none;" role="dialog" aria-modal="true" aria-labelledby="briefModalTitle">
+    <div class="brief-modal-backdrop" id="briefBackdrop"></div>
+    <div class="brief-modal-card">
+      <!-- Modal Top Bar -->
+      <div class="brief-modal-header">
+        <div class="brief-modal-title-wrap">
+          <div class="brief-icon-badge" aria-hidden="true">⚡</div>
+          <div>
+            <div class="brief-header-row">
+              <h3 id="briefModalTitle" class="brief-modal-title">Executive Intelligence Brief</h3>
+              <span class="brief-date-badge" id="briefDateBadge">Today</span>
+              <span class="brief-live-pill"><span class="pulse-dot"></span> 60s AI Intel</span>
+            </div>
+            <p class="brief-modal-subtitle">Real-time C-Suite briefing synthesized from top research papers &amp; market signals</p>
+          </div>
+        </div>
+        <button id="close-brief" class="brief-modal-close" type="button" aria-label="Close modal">&times;</button>
+      </div>
 
-  <script src="app.js?v=5"></script>
+      <!-- Skeleton Loader State -->
+      <div id="brief-skeleton" class="brief-skeleton-container" style="display: none;">
+        <div class="brief-skeleton-header-shim">
+          <div class="brief-skeleton-pill"></div>
+          <div class="brief-skeleton-pill short"></div>
+        </div>
+        <div class="brief-skeleton-block">
+          <div class="brief-skeleton-line title"></div>
+          <div class="brief-skeleton-line"></div>
+          <div class="brief-skeleton-line short"></div>
+        </div>
+        <div class="brief-skeleton-block">
+          <div class="brief-skeleton-line title"></div>
+          <div class="brief-skeleton-line"></div>
+          <div class="brief-skeleton-line short"></div>
+        </div>
+        <div class="brief-skeleton-block">
+          <div class="brief-skeleton-line title"></div>
+          <div class="brief-skeleton-line"></div>
+          <div class="brief-skeleton-line short"></div>
+        </div>
+      </div>
+
+      <!-- Live Typing Container -->
+      <div id="brief-content-wrapper" class="brief-content-wrapper">
+        <div id="brief-content" class="brief-markdown-body"></div>
+      </div>
+
+      <!-- Sources Chips Footer -->
+      <div id="brief-sources-container" class="brief-sources-container" style="display: none;">
+        <div class="brief-sources-header">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+          </svg>
+          <span>Verified Sources &amp; Citations</span>
+        </div>
+        <div id="brief-sources" class="brief-sources-chips"></div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="brief-modal-footer">
+        <div class="brief-footer-left">
+          <button id="btn-refresh-brief" class="btn ghost small" type="button" title="Regenerate brief">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+            <span>Regenerate</span>
+          </button>
+          <span id="brief-timestamp" class="brief-meta-time"></span>
+        </div>
+        <div class="brief-footer-right">
+          <button id="btn-copy-brief" class="btn primary btn-primary small" type="button">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span id="copy-brief-label">Copy to Clipboard</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=6"></script>
 </body>
 </html>

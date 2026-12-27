@@ -1275,10 +1275,368 @@ function initKnowledgeGraph() {
   draw();
 }
 
+// ------------------------------------------------------------------ Executive 60-Second AI Brief
+let currentExecutiveBrief = null;
+let briefTypewriterTimer = null;
+let isBriefTyping = false;
+
+function formatBriefMarkdown(rawMarkdown) {
+  const text = String(rawMarkdown || "").trim();
+  const rawSections = text.split(/(?=###\s+)/g).filter(s => s.trim().length > 0);
+  
+  if (rawSections.length === 0) {
+    return `<div class="brief-section-card"><p>${esc(text)}</p></div>`;
+  }
+
+  let html = "";
+  for (const sec of rawSections) {
+    const lines = sec.trim().split("\n");
+    const headerLine = lines[0].replace(/^###\s+/, "").trim();
+    const bodyLines = lines.slice(1);
+
+    let cardClass = "brief-section-card";
+    if (headerLine.includes("Breakthrough")) cardClass += " section-breakthrough";
+    else if (headerLine.includes("Trend")) cardClass += " section-trend";
+    else if (headerLine.includes("Impact")) cardClass += " section-impact";
+    else if (headerLine.includes("Takeaway") || headerLine.includes("Actionable")) cardClass += " section-takeaway";
+
+    let bodyHtml = "";
+    let inList = false;
+
+    for (const rawLine of bodyLines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+
+      if (line.startsWith("- ") || line.startsWith("* ")) {
+        if (!inList) {
+          bodyHtml += "<ul>";
+          inList = true;
+        }
+        const itemContent = line.replace(/^[-*]\s+/, "");
+        const formatted = esc(itemContent).replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+        bodyHtml += `<li>${formatted}</li>`;
+      } else {
+        if (inList) {
+          bodyHtml += "</ul>";
+          inList = false;
+        }
+        const formatted = esc(line).replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+        bodyHtml += `<p>${formatted}</p>`;
+      }
+    }
+    if (inList) {
+      bodyHtml += "</ul>";
+    }
+
+    html += `
+      <div class="${cardClass}">
+        <div class="brief-section-header">${esc(headerLine)}</div>
+        <div class="brief-section-body">${bodyHtml}</div>
+      </div>
+    `;
+  }
+  return html;
+}
+
+function startBriefTypewriter(targetEl, fullHtml, onComplete) {
+  if (briefTypewriterTimer) {
+    clearTimeout(briefTypewriterTimer);
+    briefTypewriterTimer = null;
+  }
+
+  targetEl.innerHTML = "";
+  isBriefTyping = true;
+
+  const tempDiv = document.createElement("div");
+  tempDiv.innerHTML = fullHtml;
+  const cards = Array.from(tempDiv.querySelectorAll(".brief-section-card"));
+
+  if (cards.length === 0) {
+    targetEl.innerHTML = fullHtml;
+    isBriefTyping = false;
+    if (onComplete) onComplete();
+    return;
+  }
+
+  let cardIndex = 0;
+  let wordIndex = 0;
+  let currentCardEl = null;
+  let currentBodyEl = null;
+  let wordsInCurrentCard = [];
+
+  function setupNextCard() {
+    if (cardIndex >= cards.length) {
+      isBriefTyping = false;
+      const cursor = targetEl.querySelector(".brief-cursor");
+      if (cursor) cursor.remove();
+      if (onComplete) onComplete();
+      return;
+    }
+
+    const sourceCard = cards[cardIndex];
+    currentCardEl = document.createElement("div");
+    currentCardEl.className = sourceCard.className;
+    
+    const headerEl = sourceCard.querySelector(".brief-section-header");
+    if (headerEl) {
+      currentCardEl.appendChild(headerEl.cloneNode(true));
+    }
+
+    currentBodyEl = document.createElement("div");
+    currentBodyEl.className = "brief-section-body";
+    currentCardEl.appendChild(currentBodyEl);
+    targetEl.appendChild(currentCardEl);
+
+    const sourceBody = sourceCard.querySelector(".brief-section-body");
+    wordsInCurrentCard = [];
+    if (sourceBody) {
+      sourceBody.childNodes.forEach(node => {
+        if (node.nodeName === "UL") {
+          node.querySelectorAll("li").forEach(li => {
+            wordsInCurrentCard.push({ type: "li", html: li.innerHTML });
+          });
+        } else if (node.nodeName === "P") {
+          const words = node.innerHTML.split(/(\s+)/);
+          wordsInCurrentCard.push({ type: "p_words", words });
+        }
+      });
+    }
+
+    wordIndex = 0;
+    cardIndex++;
+    streamCardContent();
+  }
+
+  function streamCardContent() {
+    if (!isBriefTyping) return;
+    if (wordIndex >= wordsInCurrentCard.length) {
+      setupNextCard();
+      return;
+    }
+
+    const item = wordsInCurrentCard[wordIndex];
+    if (item.type === "li") {
+      let ul = currentBodyEl.querySelector("ul");
+      if (!ul) {
+        ul = document.createElement("ul");
+        currentBodyEl.appendChild(ul);
+      }
+      const li = document.createElement("li");
+      li.innerHTML = item.html;
+      ul.appendChild(li);
+      wordIndex++;
+      briefTypewriterTimer = setTimeout(streamCardContent, 40);
+    } else if (item.type === "p_words") {
+      let p = document.createElement("p");
+      currentBodyEl.appendChild(p);
+      let wi = 0;
+      const words = item.words;
+      
+      const cursorSpan = document.createElement("span");
+      cursorSpan.className = "brief-cursor";
+
+      function appendWord() {
+        if (!isBriefTyping) return;
+        if (wi < words.length) {
+          const chunk = words.slice(wi, wi + 3).join("");
+          wi += 3;
+          p.innerHTML += chunk;
+          p.appendChild(cursorSpan);
+          briefTypewriterTimer = setTimeout(appendWord, 18);
+        } else {
+          cursorSpan.remove();
+          wordIndex++;
+          briefTypewriterTimer = setTimeout(streamCardContent, 30);
+        }
+      }
+      appendWord();
+    }
+  }
+
+  targetEl.onclick = () => {
+    if (isBriefTyping) {
+      if (briefTypewriterTimer) clearTimeout(briefTypewriterTimer);
+      isBriefTyping = false;
+      targetEl.innerHTML = fullHtml;
+      if (onComplete) onComplete();
+    }
+  };
+
+  setupNextCard();
+}
+
+async function openExecutiveBriefModal(forceRefresh = false) {
+  if (!TOKEN) return;
+
+  const modal = $("modal-executive-brief");
+  const skeleton = $("brief-skeleton");
+  const content = $("brief-content");
+  const sourcesContainer = $("brief-sources-container");
+  const sourcesBox = $("brief-sources");
+  const timeBox = $("brief-timestamp");
+  const refreshBtn = $("btn-refresh-brief");
+  const copyBtn = $("btn-copy-brief");
+
+  modal.hidden = false;
+  modal.style.display = "flex";
+  requestAnimationFrame(() => modal.classList.add("active"));
+
+  const dateBadge = $("briefDateBadge");
+  if (dateBadge) {
+    const today = new Date();
+    dateBadge.textContent = today.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  if (copyBtn) {
+    copyBtn.classList.remove("copied");
+    $("copy-brief-label").textContent = "Copy to Clipboard";
+  }
+
+  skeleton.style.display = "flex";
+  content.innerHTML = "";
+  sourcesContainer.style.display = "none";
+  sourcesBox.innerHTML = "";
+  if (timeBox) timeBox.textContent = "";
+  if (refreshBtn) refreshBtn.disabled = true;
+
+  try {
+    const path = "/intelligence/executive-brief" + (forceRefresh ? "?refresh=true" : "");
+    const data = await api(path);
+    currentExecutiveBrief = data;
+
+    skeleton.style.display = "none";
+
+    const formattedHtml = formatBriefMarkdown(data.brief);
+
+    if (timeBox && data.generated_at) {
+      try {
+        const dt = new Date(data.generated_at);
+        timeBox.textContent = `Generated at ${dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      } catch (_) {
+        timeBox.textContent = "Generated just now";
+      }
+    }
+
+    if (data.sources && data.sources.length > 0) {
+      sourcesBox.innerHTML = data.sources.map(s => {
+        const score = s.relevance_score ? `${Number(s.relevance_score).toFixed(0)}%` : "Top";
+        const title = esc(s.title || "Untitled Paper");
+        const src = esc(s.source || "Intel");
+        const url = esc(s.url || "#");
+        return `
+          <a href="${url}" target="_blank" rel="noopener noreferrer" class="brief-source-chip" title="${title} (${src})">
+            <span class="source-dot"></span>
+            <span class="source-title">${title}</span>
+            <span class="source-score">${score}</span>
+          </a>
+        `;
+      }).join("");
+      sourcesContainer.style.display = "block";
+    }
+
+    startBriefTypewriter(content, formattedHtml, () => {});
+
+  } catch (err) {
+    skeleton.style.display = "none";
+    content.innerHTML = `
+      <div class="brief-section-card" style="border-left-color: var(--danger); background: var(--danger-bg);">
+        <div class="brief-section-header" style="color: var(--danger);">⚠️ Could Not Generate Brief</div>
+        <div class="brief-section-body">
+          <p>${esc(err.message || "Failed to contact executive intelligence engine.")}</p>
+        </div>
+      </div>
+    `;
+  } finally {
+    if (refreshBtn) refreshBtn.disabled = false;
+  }
+}
+
+function closeExecutiveBriefModal() {
+  const modal = $("modal-executive-brief");
+  if (!modal) return;
+
+  if (briefTypewriterTimer) {
+    clearTimeout(briefTypewriterTimer);
+    briefTypewriterTimer = null;
+  }
+  isBriefTyping = false;
+
+  modal.classList.remove("active");
+  setTimeout(() => {
+    modal.hidden = true;
+    modal.style.display = "none";
+  }, 250);
+}
+
+function initExecutiveBrief() {
+  const btnDash = $("btn-executive-brief");
+  if (btnDash) {
+    btnDash.onclick = () => openExecutiveBriefModal(false);
+  }
+
+  const btnFeed = $("btn-executive-brief-feed");
+  if (btnFeed) {
+    btnFeed.onclick = () => openExecutiveBriefModal(false);
+  }
+
+  const closeBtn = $("close-brief");
+  if (closeBtn) {
+    closeBtn.onclick = closeExecutiveBriefModal;
+  }
+
+  const backdrop = $("briefBackdrop");
+  if (backdrop) {
+    backdrop.onclick = closeExecutiveBriefModal;
+  }
+
+  const refreshBtn = $("btn-refresh-brief");
+  if (refreshBtn) {
+    refreshBtn.onclick = () => openExecutiveBriefModal(true);
+  }
+
+  const copyBtn = $("btn-copy-brief");
+  if (copyBtn) {
+    copyBtn.onclick = async () => {
+      if (!currentExecutiveBrief || !currentExecutiveBrief.brief) return;
+
+      let copyText = currentExecutiveBrief.brief;
+      if (currentExecutiveBrief.sources && currentExecutiveBrief.sources.length > 0) {
+        copyText += "\n\nSources:\n";
+        currentExecutiveBrief.sources.forEach((s) => {
+          copyText += `- ${s.title} (${s.source}): ${s.url}\n`;
+        });
+      }
+
+      try {
+        await navigator.clipboard.writeText(copyText);
+        copyBtn.classList.add("copied");
+        const label = $("copy-brief-label");
+        if (label) label.textContent = "Copied! ✓";
+        setTimeout(() => {
+          copyBtn.classList.remove("copied");
+          if (label) label.textContent = "Copy to Clipboard";
+        }, 2200);
+      } catch (e) {
+        console.warn("Clipboard write failed", e);
+      }
+    };
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      const modal = $("modal-executive-brief");
+      if (modal && !modal.hidden && modal.style.display !== "none") {
+        closeExecutiveBriefModal();
+      }
+    }
+  });
+}
+
 // ------------------------------------------------------------------ Initial App Boot
 (async function boot() {
   initTheme();
   initKnowledgeGraph();
+  initExecutiveBrief();
   setAuthMode("login");
   setAuthLoading(false);
   hideAuthMsg();
